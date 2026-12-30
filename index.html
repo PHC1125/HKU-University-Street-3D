@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HKU University Street 大學街 — Interactive 3D Walkthrough</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <canvas id="webgl-canvas"></canvas>
+
+    <!-- Shutter Flash Overlay -->
+    <div id="shutter-flash"></div>
+
+    <!-- Initial Loading Overlay -->
+    <div id="loading-overlay">
+      <div class="loading-card">
+        <div class="loading-badge">HKU 3D ARCHITECTURE</div>
+        <h1>University Street 大學街</h1>
+        <p class="loading-sub">Loading 90 m PBR promenade &amp; 48-frame day-night skybox...</p>
+        <div class="progress-track">
+          <div id="progress-fill"></div>
+        </div>
+        <div id="progress-text">0%</div>
+      </div>
+    </div>
+
+    <!-- Non-blocking Toast -->
+    <div id="scene-toast" class="glass-panel scene-toast hidden">
+      <div id="scene-toast-spinner" class="spinner"></div>
+      <span id="scene-toast-text">Ready</span>
+    </div>
+
+    <!-- Center Crosshair (Pointer Lock) -->
+    <div id="crosshair" class="hidden"></div>
+
+    <!-- Main HUD -->
+    <div id="hud">
+      <!-- Top Left Brand & Object Inspector -->
+      <div class="top-left">
+        <div class="glass-panel brand-panel">
+          <div class="brand-dot"></div>
+          <div>
+            <div class="brand-title">University Street 大學街</div>
+            <div id="brand-meta" class="brand-meta">15:15 &bull; L3 Upper &bull; All Lights On</div>
+          </div>
+        </div>
+        <div id="inspect-pill" class="glass-panel inspect-pill hidden">
+          <span class="inspect-label">Inspecting</span>
+          <span id="inspect-name">—</span>
+        </div>
+      </div>
+
+      <!-- Co-creation Studio Sidebar (hidden unless B toggled) -->
+      <aside id="cocreate-panel" class="glass-panel cocreate-panel hidden" aria-label="Co-creation Studio">
+        <div class="cc-header">
+          <div class="cc-title">CO-CREATION STUDIO</div>
+          <div class="cc-subtitle">Decorate University Street freely</div>
+        </div>
+
+        <div id="cc-stick-banner" class="cc-stick-banner hidden">
+          <span>Click any wall, board, or surface to stick image</span>
+          <button id="btn-cancel-stick" class="cc-mini-btn">Cancel (Esc)</button>
+        </div>
+
+        <div class="cc-section">
+          <div class="cc-section-title">Campus Items</div>
+          <div class="cc-grid">
+            <button class="cc-btn" data-spawn="timber_bench">Timber Bench</button>
+            <button class="cc-btn" data-spawn="granite_bench">Granite Bench</button>
+            <button class="cc-btn" data-spawn="expo_booth">Expo Booth</button>
+            <button class="cc-btn" data-spawn="poster_easel">Poster Easel</button>
+            <button class="cc-btn" data-spawn="cafe_table">Caf&eacute; Table</button>
+            <button class="cc-btn" data-spawn="potted_palm">Potted Palm</button>
+          </div>
+        </div>
+
+        <div class="cc-section">
+          <div class="cc-section-title">Import Media</div>
+          <div class="cc-stack">
+            <button id="btn-import-model" class="cc-btn cc-btn-primary">+ Import 3D Model</button>
+            <input id="input-import-model" type="file" accept=".glb,.gltf,.obj,.stl" multiple hidden />
+            <button id="btn-import-image" class="cc-btn cc-btn-primary">+ Import &amp; Stick Image</button>
+            <input id="input-import-image" type="file" accept="image/*" hidden />
+            <div class="cc-drop-hint">Tip: Drag &amp; drop .glb/.gltf/.obj/.stl or images onto canvas</div>
+          </div>
+        </div>
+
+        <div id="cc-selection" class="cc-section cc-selection hidden">
+          <div class="cc-section-title">Selected: <span id="cc-sel-name" class="cc-sel-name">—</span></div>
+          <div class="cc-tmode-row">
+            <button class="cc-tmode-btn active" data-tmode="translate" title="Move tool (G)">Move (G)</button>
+            <button class="cc-tmode-btn" data-tmode="rotate" title="Rotate tool (R)">Rotate (R)</button>
+            <button class="cc-tmode-btn" data-tmode="scale" title="Scale tool (U)">Scale (U)</button>
+          </div>
+          <div class="cc-scale-row">
+            <span class="cc-field-label">Scale</span>
+            <input id="cc-scale-slider" class="cc-slider" type="range" min="0.2" max="3.5" step="0.02" value="1" />
+            <span id="cc-scale-val" class="cc-scale-val">1.00&times;</span>
+          </div>
+          <div class="cc-rot-row">
+            <button class="cc-btn cc-mini-btn" data-rot="-15">-15&deg;</button>
+            <button class="cc-btn cc-mini-btn" data-rot="15">+15&deg;</button>
+            <button class="cc-btn cc-mini-btn" data-rot="90">+90&deg;</button>
+            <button id="btn-snap-floor" class="cc-btn cc-mini-btn">Snap Deck</button>
+          </div>
+          <div class="cc-action-row">
+            <button id="btn-restick" class="cc-btn hidden">Re-stick</button>
+            <button id="btn-duplicate" class="cc-btn">Duplicate</button>
+            <button id="btn-delete" class="cc-btn cc-danger-btn">Delete</button>
+          </div>
+        </div>
+
+        <div class="cc-section">
+          <div class="cc-list-header">
+            <span class="cc-section-title">Placed Items (<span id="cc-count">0</span>)</span>
+            <button id="btn-clear-all" class="cc-clear-link">Clear All</button>
+          </div>
+          <div id="cc-items-list" class="cc-items-list">
+            <div class="cc-empty-hint">No items placed yet.</div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Top Center Time Mood, Display Mode, Auto-Pan, Co-creation & Light Toggles -->
+      <div class="top-center">
+        <div class="top-center-row">
+          <div class="glass-panel scene-bar" role="group" aria-label="Time of Day">
+            <span class="bar-label">TIME (L)</span>
+            <button class="scene-btn active" data-time-id="day" title="Afternoon Sun — louver shadows (15:15)">Day</button>
+            <button class="scene-btn" data-time-id="golden" title="Golden Hour — 17:45">Golden</button>
+            <button class="scene-btn" data-time-id="dusk" title="Dusk Escalator Lights — 18:58">Dusk</button>
+            <button class="scene-btn" data-time-id="night" title="Night Campus — 22:30">Night</button>
+          </div>
+
+          <div class="glass-panel render-mode-bar" role="group" aria-label="Render Mode">
+            <button class="mode-btn active" data-render-mode="lit" title="Full PBR Lighting & Day-Night (M)">Lit</button>
+            <button class="mode-btn" data-render-mode="unlit" title="Flat Unlit Albedo (M)">Unlit</button>
+            <button class="mode-btn" data-render-mode="wireframe" title="3D Mesh Wireframe (M)">Wireframe</button>
+            <button class="mode-btn" data-render-mode="random" title="Random Color per Object (M)">Random</button>
+          </div>
+
+          <button id="btn-auto" class="glass-btn auto-btn" title="Toggle Automatic Camera Tour (P)">
+            <span class="auto-dot"></span>Auto Pan (P)
+          </button>
+
+          <button id="btn-cocreate" class="glass-btn cocreate-btn" title="Toggle Co-creation Mode — place campus items & media (B)">
+            <span class="cocreate-dot"></span>Co-creation (B)
+          </button>
+        </div>
+
+        <div id="lights-bar" class="glass-panel lights-bar" role="group" aria-label="Architectural Light Zones">
+          <span class="bar-label">LIGHTS (6–9)</span>
+          <button class="light-btn active" data-row="0" title="Toggle Canopy Linear LEDs (6)">
+            <span class="lamp-dot"></span>Canopy LEDs
+          </button>
+          <button class="light-btn active" data-row="1" title="Toggle Column Up/Down Sconces (7)">
+            <span class="lamp-dot"></span>Sconces
+          </button>
+          <button class="light-btn active" data-row="2" title="Toggle Planter Uplights & Podium Bollards (8)">
+            <span class="lamp-dot"></span>Bollards
+          </button>
+          <button class="light-btn active" data-row="3" title="Toggle Escalator & Chi Wah Interior Glow (9)">
+            <span class="lamp-dot"></span>Esc &amp; Lobby
+          </button>
+          <button id="btn-lights-all" class="light-all-btn" title="Turn all 4 lighting zones Off or On (0)">All Off (0)</button>
+        </div>
+      </div>
+
+      <!-- Top Right Minimap & Quick Actions -->
+      <div class="top-right">
+        <div class="glass-panel minimap-panel">
+          <div class="minimap-header">
+            <span>UNIVERSITY ST.</span>
+            <span id="mode-badge" class="mode-badge">L3 WALK</span>
+          </div>
+          <canvas id="minimap" width="224" height="128"></canvas>
+        </div>
+        <div class="quick-actions">
+          <button id="btn-screenshot" class="glass-btn" title="Capture clean PNG screenshot (K)">Screenshot (K)</button>
+          <button id="btn-mode" class="glass-btn" title="Toggle Walk / Free-Fly (F)">Fly Mode (F)</button>
+          <button id="btn-height" class="glass-btn" title="Toggle Stand / Sit Height (C)">Sit (C)</button>
+          <button id="btn-hud" class="glass-btn" title="Toggle HUD (H)">Hide UI (H)</button>
+        </div>
+      </div>
+
+      <!-- Bottom Left Controls & WASD Keycaps -->
+      <div class="bottom-left glass-panel controls-panel">
+        <div class="wasd-grid">
+          <div></div>
+          <div class="keycap" data-key="KeyW">W</div>
+          <div></div>
+          <div class="keycap" data-key="KeyA">A</div>
+          <div class="keycap" data-key="KeyS">S</div>
+          <div class="keycap" data-key="KeyD">D</div>
+        </div>
+        <div class="controls-copy">
+          <div><strong>WASD / Arrows</strong> Walk &bull; <strong>Shift</strong> Sprint &bull; <strong>6–9</strong> Lights</div>
+          <div><strong>Click / Drag</strong> Look &bull; <strong>T</strong> Cycle &bull; <strong>B</strong> Co-creation &bull; <strong>K</strong> Shot</div>
+          <div id="fly-hint" class="muted"><strong>C</strong> Sit &bull; <strong>F</strong> Fly &bull; <strong>P</strong> Auto Pan &bull; <strong>M</strong> Shading &bull; <strong>1–5</strong> Views</div>
+        </div>
+      </div>
+
+      <!-- Bottom Center 24-Hour Day/Night Cycle Bar -->
+      <div id="time-bar" class="bottom-center glass-panel time-bar">
+        <button id="btn-cycle" class="cycle-btn" title="Play / Pause 24-Hour Day-Night Cycle (T)">
+          <span class="cycle-dot"></span><span id="cycle-label">Cycle (T)</span>
+        </button>
+        <span id="time-readout" class="time-readout">15:15</span>
+        <input id="time-slider" class="time-slider" type="range" min="0" max="24" step="0.02" value="15.25" aria-label="Time of Day (00:00 to 24:00)" />
+        <button id="btn-speed" class="speed-btn" title="Cycle Playback Speed">1&times;</button>
+      </div>
+
+      <!-- Bottom Right Camera Presets -->
+      <div class="bottom-right glass-panel presets-panel">
+        <button class="preset-btn active" data-preset="0"><span class="pnum">1</span>Promenade</button>
+        <button class="preset-btn" data-preset="1"><span class="pnum">2</span>U-St Sign</button>
+        <button class="preset-btn" data-preset="2"><span class="pnum">3</span>Escalators</button>
+        <button class="preset-btn" data-preset="3"><span class="pnum">4</span>Podium</button>
+        <button class="preset-btn" data-preset="4"><span class="pnum">5</span>Courtyard</button>
+      </div>
+    </div>
+
+    <button id="btn-show-hud" class="glass-btn show-hud-btn hidden">Show UI (H)</button>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
